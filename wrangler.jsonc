@@ -67,7 +67,7 @@
     // Needs the NARRA_PUSH_SECRET secret (>= 16 chars); without it MatrixSync keeps long-polling.
     "NARRA_SYNC_MODE": "push",
     "NARRA_PUSH_URL": "https://manyfold-penny.netmind-ai.workers.dev",
-    "PENNY_AGENT_ID": "agt_agrbonsbdn5wtdhrvskhurpspu",
+    "PENNY_AGENT_ID": "agt_agrcyh7k2ny65du5mh7baftmh4",
     // narra-agent-kit's chat-native pipeline (src/worker/kit.ts) serves ONLY the rooms listed in
     // NARRA_PIPELINE_ROOMS ("zack test", "Netmind London"); NARRA_PIPELINE_ONLY_LISTED makes it ignore every other room,
     // and Penny's own gateway skips the listed ones (gateway/handoff.ts). It shares NARRA_SYNC,
