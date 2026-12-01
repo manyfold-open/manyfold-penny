@@ -12,7 +12,7 @@ import { tick, TICK_MS, ACTIVE_EVERY_MS, NUDGE_EVERY_MS, PENDING_STALE_MS, type 
 import { defuse, envelope } from '../src/worker/gateway/envelope';
 import type { NarraApi, NarraEvent } from '../src/worker/gateway/narra-api';
 import { MEMBERSHIP_UNVERIFIED, NarraError } from '../src/worker/gateway/reply';
-import { MEMBERSHIP_RETRY_MS, pennyDeps } from '../src/worker/gateway/deps';
+import { DM_SILENCE_NOTE, MEMBERSHIP_RETRY_MS, needsDmRetry, pennyDeps, turnWithDmRetry } from '../src/worker/gateway/deps';
 
 const BOT = { matrixId: '@agent-54ebea3a:matrix.netmind.chat', names: ['Penny', '小胖'] };
 
@@ -1291,4 +1291,40 @@ it('leaves split questions addressed to another person to that person', () => {
   expect(classify(msg(question), BOT)).toBe('question');
   expect(classify(msg('@Ken ' + question, { mentions: ['@ken:x'] }), BOT)).toBe('skip');
   expect(classify(msg(question, { replyTo: '$ken' }), BOT)).toBe('skip');
+});
+
+describe('private chats always get a reply', () => {
+  // Seen 2026-11-30 and 2026-12-01: "今天天氣好冷" in a DM, Codex read only PENNY.md 1–240 and
+  // applied the group rule ("non-money chatter → [NO_REPLY]").
+  const dm = (text: string, extra: Partial<InboundMessage> = {}) => ({ message: msg(text, { chatType: 'dm', ...extra }), verdict: 'called' as const });
+
+  it('asks again once, with the rule, when a DM answer is silent', async () => {
+    const calls: Array<[string, string]> = [];
+    const run = async (text: string, id: string) => {
+      calls.push([text, id]);
+      return calls.length === 1 ? '[NO_REPLY]' : '好冷喔，記得穿暖 🐶';
+    };
+    const answer = await turnWithDmRetry(dm('今天天氣好冷'), 'ENVELOPE', run, () => undefined);
+    expect(answer).toBe('好冷喔，記得穿暖 🐶');
+    expect(calls).toHaveLength(2);
+    expect(calls[1][0]).toBe(`ENVELOPE\n\n${DM_SILENCE_NOTE}`);
+    expect(calls[1][1]).not.toBe(calls[0][1]);
+  });
+
+  it('does not retry an answer, a group message, a reaction, or a request to be quiet', async () => {
+    expect(needsDmRetry(dm('好累喔'), '辛苦了')).toBe(false);
+    expect(needsDmRetry({ message: msg('今天天氣好冷', { chatType: 'group' }), verdict: 'called' }, '[NO_REPLY]')).toBe(false);
+    expect(needsDmRetry(dm('👍', { kind: 'reaction', replyTo: '$x' }), '')).toBe(false);
+    expect(needsDmRetry(dm('Penny 安靜一下'), '[NO_REPLY]')).toBe(false);
+    expect(needsDmRetry(dm('please mute for today'), '')).toBe(false);
+    expect(needsDmRetry(dm('今天天氣好冷'), '')).toBe(true);
+    expect(needsDmRetry(dm('今天天氣好冷'), '(No reply needed)')).toBe(true);
+  });
+
+  it('keeps the second answer even if it is silent too (one retry only)', async () => {
+    let n = 0;
+    const answer = await turnWithDmRetry(dm('hi'), 'E', async () => { n++; return '[NO_REPLY]'; }, () => undefined);
+    expect(n).toBe(2);
+    expect(answer).toBe('[NO_REPLY]');
+  });
 });
