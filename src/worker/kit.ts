@@ -69,10 +69,16 @@ export function hasAmount(text: string): boolean {
   return AMOUNT_PATTERNS.some((re) => re.test(text ?? ''));
 }
 
+/** Starts like an answer to a proposal, even when phrased as a question ("好嗎？", "OK?"). */
+const CONFIRM_START = /^(?:ok|okay|好|對|对|是|沒錯|没错|收到|可以|確認|确认|同意|取消|改|\+1|👍|👌|✅)/i;
+/** A question of its own ("這週末有什麼市集可以逛？"), not a reply to a proposal (QA 2026-12-01 R5 G3). */
+const OWN_QUESTION = /[?？]\s*$|什麼|什么|哪裡|哪里|哪個|哪个|哪家|有沒有|有没有|\b(?:what|where|which|any)\b/i;
+
 /** Short enough to be an answer to a proposal ("好", "OK", "#21", "OK #21 #22", "取消 #3"). */
 export function isShortAnswer(text: string): boolean {
   const t = (text ?? '').replace(/@\S+/g, '').trim();
   if (!t || /https?:\/\//i.test(t)) return false;
+  if (!/#\d/.test(t) && !CONFIRM_START.test(t) && OWN_QUESTION.test(t)) return false;
   const length = [...t].length;
   return length <= 12 || (/#\d+/.test(t) && length <= 24);
 }
