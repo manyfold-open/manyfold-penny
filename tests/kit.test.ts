@@ -282,6 +282,9 @@ describe('when Penny wakes on her own state', () => {
   it('knows a short answer from a sentence', () => {
     for (const t of ['好', 'OK', '#21', 'OK #21 #22', '取消 #3', '👍']) expect(isShortAnswer(t), t).toBe(true);
     for (const t of ['我們明天要不要一起去吃晚餐呢', 'https://x.co', '']) expect(isShortAnswer(t), t).toBe(false);
+    // QA 2026-12-01 R5 G3: a short question of its own is not an OK for a waiting proposal.
+    for (const t of ['這週末有什麼市集可以逛？', 'Soho 有什麼好吃的點心？', '哪家比較好', 'any food?']) expect(isShortAnswer(t), t).toBe(false);
+    for (const t of ['好嗎？', 'OK?', '#7 是多少？', '改成 50？', '可以', 'OK #7']) expect(isShortAnswer(t), t).toBe(true);
   });
 
   const d1WithPending = async (pending: boolean) => {
