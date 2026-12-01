@@ -81,8 +81,9 @@ channel passes on only group messages that mention you, and removes the `@Penny`
 before you see it. So "沒有我沒關係" in a group was really "@Penny 沒有我沒關係": answer it, and
 run step 1 with `--mentioned`. Skip step 0 for these messages; it is for gateway messages only.
 
-0. **For a gateway message in a group, sort it first.** Decide from the message alone, before
-   any tool:
+0. **For a gateway message in a group, sort it first.** (Not in a private chat: with
+   `chat_type: dm`, skip this step, because every message there gets a reply, small talk included;
+   see "Private chats".) Decide from the message alone, before any tool:
    - If the message tags other people or agents (`@Ken ...`, `@AI Tarot ...`) and only mentions
      you in passing or for a non-money topic, stop here and reply with nothing at all (`[NO_REPLY]`
      or empty).

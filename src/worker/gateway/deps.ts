@@ -4,7 +4,7 @@ import type { Env } from '../types';
 import { envelope } from './envelope';
 import { isNarraAgent } from './filter';
 import { editContent, messageContent, plainMentions } from './mentions';
-import type { Deps, QueuedMessage } from './queue';
+import { isSilence, type Deps, type QueuedMessage } from './queue';
 import { MEMBERSHIP_UNVERIFIED, NarraError, patchInRoom, postToRoom, runPennyTurn, txnId } from './reply';
 import type { MatrixOp, MatrixOpResult } from './sync';
 
@@ -54,6 +54,40 @@ function replyTarget(item: QueuedMessage): string | undefined {
   return m.eventId;
 }
 
+/** Added to a private-chat message when Penny's first answer was silence. */
+export const DM_SILENCE_NOTE =
+  '[gateway note] This is a private chat (chat_type: dm). PENNY.md "Private chats": every message here gets a reply. ' +
+  'Answer with one short, friendly line in their language. Stay silent only if they asked you to stay quiet.';
+
+/** Whether a silent answer to this message breaks the private-chat rule and earns one more try.
+ *  A 👍 (reaction) with nothing pending may stay silent, and so may a request to be quiet. */
+export function needsDmRetry(item: Pick<QueuedMessage, 'message' | 'verdict'>, answer: string): boolean {
+  const m = item.message;
+  if (m.chatType !== 'dm' || item.verdict === 'nudge' || m.kind === 'reaction' || m.restatePenny) return false;
+  if (QUIET_REQUEST.test(m.text)) return false;
+  return !answer || isSilence(answer);
+}
+
+const QUIET_REQUEST = /安靜|安静|別吵|别吵|不要回|不用回|閉嘴|闭嘴|\bmute\b|\bsnooze\b|\bbe quiet\b|\bstop replying\b|\bdon'?t reply\b/i;
+
+/**
+ * One Penny turn, and in a private chat a second one when she answered with silence. Codex
+ * often reads only the first part of PENNY.md and applies the group rule ("non-money chatter →
+ * [NO_REPLY]") to a DM (2026-11-30 and 2026-12-01, "今天天氣好冷"). The retry has its own
+ * messageId, so it is a separate turn, and it carries the rule it missed.
+ */
+export async function turnWithDmRetry(
+  item: Pick<QueuedMessage, 'message' | 'verdict'>,
+  text: string,
+  run: (text: string, id: string) => Promise<string>,
+  log: (line: string) => void,
+): Promise<string> {
+  const answer = await run(text, item.message.eventId);
+  if (!needsDmRetry(item, answer)) return answer;
+  log(`silent answer in a private chat, asking again: ${item.message.eventId}`);
+  return run(`${text}\n\n${DM_SILENCE_NOTE}`, `${item.message.eventId}:dm-retry`);
+}
+
 export function pennyDeps(env: Env): Deps {
   /** A new message, through Matrix (mentions, reply), or the chat API when Matrix is not there. */
   async function send(item: QueuedMessage, text: string, key: string): Promise<string> {
@@ -73,7 +107,8 @@ export function pennyDeps(env: Env): Deps {
       const m = item.message;
       // Only a person's own message carries their token; a nudge has no sender and gets none.
       const token = m.senderId && item.verdict !== 'nudge' && !m.restatePenny ? await actorToken(env, m.roomId, m.senderId) : undefined;
-      return runPennyTurn(env, envelope(m, item.verdict, token), m.eventId);
+      const text = envelope(m, item.verdict, token);
+      return turnWithDmRetry(item, text, (body, id) => runPennyTurn(env, body, id), (line) => console.log(`[gateway] ${line}`));
     },
     post: async (item, text) => {
       await send(item, text, item.message.eventId);
